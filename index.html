@@ -942,9 +942,9 @@
       <strong>Providers:</strong><br>
       • <strong>🌱 Pollinations.ai</strong> — <em>free, no key, works out of the box.</em> Models: <code>openai-fast</code>, <code>openai-large</code>, <code>mistral</code>, <code>llama</code>, <code>qwen-coder</code>.<br>
       • <strong>🦙 Ollama (local)</strong> — <em>free, runs on your hardware.</em> Default <code>http://localhost:11434</code>. Models: <code>llama3.2</code>, <code>mistral</code>, <code>qwen2.5</code>, <code>phi3</code>, <code>gemma2</code>.<br>
-      • <strong>OpenAI</strong> · <code>gpt-4o-mini</code>, <code>gpt-4o</code>, <code>gpt-4-turbo</code>, <code>o1-mini</code><br>
-      • <strong>Anthropic</strong> · <code>claude-3-5-sonnet-latest</code>, <code>claude-3-5-haiku-latest</code><br>
-      • <strong>Google Gemini</strong> · <code>gemini-2.0-flash</code>, <code>gemini-1.5-flash</code> (free tier with a key, much higher output limit)<br>
+      • <strong>OpenAI</strong> · <code>gpt-6-luna</code>, <code>gpt-6.2-sol</code>, <code>gpt-6.2-astra</code><br>
+      • <strong>Anthropic</strong> · <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-opus-5-5</code><br>
+      • <strong>Google Gemini</strong> · <code>gemini-3.8-flash</code>, <code>gemini-3.5-flash-lite</code> (free tier with a key, much higher output limit)<br>
       • <strong>MiniMax</strong> · <code>MiniMax-M3.1-Flash</code>, <code>MiniMax-M3</code> via the Anthropic-compatible endpoint. Paste your own base URL to use a local MiniMax-compatible gateway instead.
     </div>
 
@@ -1288,13 +1288,17 @@ function setStatus(id, text, cls) {
    SETTINGS (BYOK)
    ============================================================ */
 function defaultModelFor(provider) {
-  if (provider === 'anthropic') return 'claude-3-5-sonnet-latest';
-  if (provider === 'gemini') return 'gemini-2.0-flash';
+  if (provider === 'anthropic') return 'claude-sonnet-5-5';
+  if (provider === 'gemini') return 'gemini-3.8-flash';
   if (provider === 'minimax') return 'MiniMax-M3.1-Flash';
   if (provider === 'ollama') return 'llama3.2';
   if (provider === 'pollinations') return 'openai-fast';
-  return 'gpt-4o-mini';
+  return 'gpt-6-luna';
 }
+// Shut down by their providers (or shutting down by Jan 2027).
+const RETIRED_MODEL = /^(claude-3|claude-2|gpt-4o|gpt-4-|gpt-3\.5|o1-|gemini-1\.|gemini-2\.0)/;
+// Newer OpenAI models reason before answering and only take the default temperature.
+function isOpenAIReasoningModel(model) { return /^(gpt-[5-9]|o[1-9])/.test(model || ''); }
 const KNOWN_PROVIDERS = ['pollinations', 'ollama', 'minimax', 'openai', 'anthropic', 'gemini'];
 function noKeyRequired(provider) {
   return provider === 'pollinations' || provider === 'ollama';
@@ -1327,7 +1331,7 @@ function isPlaceholderValue(v) {
 function sanitizeState() {
   const s = state.settings;
   if (!KNOWN_PROVIDERS.includes(s.provider)) s.provider = 'pollinations';
-  if (!s.model || typeof s.model !== 'string') s.model = defaultModelFor(s.provider);
+  if (!s.model || typeof s.model !== 'string' || RETIRED_MODEL.test(s.model)) s.model = defaultModelFor(s.provider);
   if (noKeyRequired(s.provider)) s.apiKey = '';
   // A prompt left sitting in the response box parses as a successful run.
   if (state.aiResponseDraft && looksLikeEcho(state.aiResponseDraft)) {
@@ -2188,7 +2192,7 @@ async function callAIRaw(prompt, opts = {}) {
     body: JSON.stringify({
       model,
       messages: [{ role: 'user', content: prompt }],
-      temperature,
+      ...(isOpenAIReasoningModel(model) ? {} : { temperature }),
       ...(opts.maxTokens ? { max_completion_tokens: opts.maxTokens } : {})
     })
   });
